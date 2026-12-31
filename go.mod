@@ -3,7 +3,7 @@ module github.com/microsoft/brewlet
 go 1.27.0
 
 require (
-	cel.dev/cel-go v0.33.4
+	cel.dev/cel-go v0.33.5
 	github.com/containerd/containerd/api v1.10.0
 	github.com/containerd/containerd/v2 v2.2.10
 	github.com/containerd/errdefs v1.0.0
@@ -29,7 +29,7 @@ require (
 	k8s.io/apiserver v0.38.0
 	k8s.io/client-go v0.38.0
 	k8s.io/cri-api v0.38.0
-	sigs.k8s.io/controller-runtime v0.25.1-0.20261218201948-2d47743cb31c
+	sigs.k8s.io/controller-runtime v0.25.1-0.20261228095620-b9db1f1c40dc
 	sigs.k8s.io/yaml v1.6.0
 )
 
