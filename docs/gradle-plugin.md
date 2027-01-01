@@ -125,7 +125,8 @@ The arguments include `--class-path /app/app.jar:/app/lib/*` followed by the
 main class. A main class or an explicit launch descriptor is required. Java's
 classpath wildcard only includes files ending in `.jar` or `.JAR`, so the
 generated descriptor rejects any other library filename; supply `launch` to
-name such files explicitly.
+name such files explicitly. It also rejects library filenames that contain a
+colon, which Java reads as a classpath separator; rename those files.
 
 For a runtime that expects the application to name `java`, configure the
 process settings as follows. Omit `command` when the runtime's entrypoint

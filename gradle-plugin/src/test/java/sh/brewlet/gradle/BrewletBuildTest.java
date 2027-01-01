@@ -187,6 +187,13 @@ class BrewletBuildTest extends TestKitProject {
                 "set brewlet.launch to supply an explicit classpath");
     }
 
+    @Test void librariesWithAColonAreRejectedForTheGeneratedClasspath() throws IOException {
+        Path library = jar("library:extra.jar");
+        buildScript("dependencies { runtimeOnly(files(\"libs/library:extra.jar\")) }");
+        assertRejectedBeforeCli("Generated launch classpath cannot contain a library filename with a colon: "
+                + library + "; rename the file");
+    }
+
     @Test void symlinkLibrariesAreRejected() throws IOException {
         Path target = jar("real.jar");
         Files.createSymbolicLink(project.resolve("libs/link.jar"), target);

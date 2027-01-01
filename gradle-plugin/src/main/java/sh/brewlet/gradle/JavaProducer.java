@@ -84,6 +84,11 @@ final class JavaProducer {
                 throw new IOException("Generated launch classpath requires .jar or .JAR library filenames: "
                         + library + "; set brewlet.launch to supply an explicit classpath");
             }
+            // Linux separates classpath entries with a colon, which cannot be escaped.
+            if (name.contains(":")) {
+                throw new IOException("Generated launch classpath cannot contain a library filename with a colon: "
+                        + library + "; rename the file");
+            }
         }
         List<String> args = new ArrayList<>(inputs.args());
         args.addAll(List.of("--class-path", "/app/app.jar:/app/lib/*", mainClass(inputs)));
