@@ -154,20 +154,22 @@ brewlet {
 | `store` | Yes | `build/brewlet/oci` | OCI layout written by `brewletBuild` and read by `brewletPush`. |
 | `launch` | Yes | Generated descriptor | Path to an authoritative version-1 launch descriptor. The plugin validates it but does not rewrite it. |
 | `mainClass` | Yes | JAR's `Main-Class`, if present | Main class for the generated descriptor. |
+| `module` | Yes | None | Root module of a [modular application](#modular-applications-jpms); moves the libraries from `/app/lib` to `/app/mods`. |
 | `process.command` | Yes | Empty list | Downstream command tokens before `args`, appended after the runtime image's `ENTRYPOINT`. |
-| `process.args` | Yes | Empty list | Ordered launcher arguments placed before the generated classpath arguments. |
+| `process.args` | Yes | Empty list | Ordered launcher arguments placed before the generated classpath or module arguments. |
 | `process.workingDir` | Yes | `/app` | Absolute working directory in the runtime filesystem. |
 | `process.env` | Yes | Empty map | Environment defaults, in insertion order. |
 
 The producer never supplies a platform default, and no JVM tuning or runtime ID
-is inferred from the Gradle JVM. JPMS modules are not supported; use a
-hand-written `launch.json` with the generic CLI for a module application.
+is inferred from the Gradle JVM. The plugin never detects a module by itself:
+without `module`, a JAR that contains `module-info.class` is launched from the
+classpath.
 
 ### `brewletBuild`
 
 The task places the output of the `jar` task at `/app/app.jar` and the files of
 the resolved `runtimeClasspath` configuration in a separate layer at
-`/app/lib`, so libraries and the application can be cached independently.
+`/app/lib` (`/app/mods` when `module` is set), so libraries and the application can be cached independently.
 Gradle builds the JAR and any project dependencies first. `compileOnly`
 dependencies are not packaged. Inputs must be regular files, not symlinks or
 directories; duplicate library filenames fail the build and name both files.
@@ -175,7 +177,8 @@ The files are staged in a temporary directory under `build/brewlet`, which the
 task deletes once the CLI has copied them into the OCI layout. Staged files are
 made readable by any user (`0644`, directories `0755`) whatever the umask or the
 input modes, because the runtime may run the application as an arbitrary UID;
-the input files are not modified.
+the input files are not modified. The JARs keep their modification times, which
+AppCDS archives check and which are part of the image digest.
 
 Unless `launch` is supplied, the plugin generates a descriptor with an empty
 `command` list and `/app` as the working directory. The runtime image's
@@ -188,7 +191,8 @@ appropriate executable path when required. This list does not replace the runtim
 The plugin uses `mainClass` or, if it is not set, the JAR's `Main-Class`
 manifest attribute; it does not read the `application` plugin's `mainClass`.
 The arguments include `--class-path /app/app.jar:/app/lib/*` followed by the
-main class. A main class or an explicit launch descriptor is required. Java's
+main class. A main class, a `module` or an explicit launch descriptor is
+required. Java's
 classpath wildcard only includes files ending in `.jar` or `.JAR`, so the
 generated descriptor rejects any other library filename; supply `launch` to
 name such files explicitly. It also rejects library filenames that contain a
@@ -224,7 +228,8 @@ secrets there. The configured working directory must be an absolute path.
 Kubernetes `workingDir` overrides it when set on the Pod.
 
 An explicit `launch` overrides generated launch configuration, including
-all `process` settings and `mainClass`:
+all `process` settings, `mainClass` and the module arguments. `module` still
+selects `/app/mods` for the libraries:
 
 ```kotlin
 brewlet {
@@ -234,7 +239,7 @@ brewlet {
 
 The Pod must select an approved, compatible runtime ID.
 
-Configured `process.args` precede the main class; they are not trailing
+Configured `process.args` precede the main class or module; they are not trailing
 arguments passed to `main`. Use a hand-written `launch.json` for a complete
 argument vector, including application arguments.
 
@@ -245,6 +250,48 @@ example `InvalidPlatform: ...` or `InvalidLaunchConfig: ...`.
 The plugin packages only the project JAR and resolved libraries. To ship
 additional files such as CDS archives or agents, use the generic CLI's
 `--layer` option and configure their paths and arguments in `launch.json`.
+
+#### Modular applications (JPMS)
+
+Set `module` to the name of the application's root module:
+
+```kotlin
+brewlet {
+    image = "registry.example.com/apps/orders:v2"
+    platforms = listOf("linux/amd64", "linux/arm64")
+    module = "com.example.orders"
+    mainClass = "com.example.orders.Main"
+}
+```
+
+The libraries go to `/app/mods` instead of `/app/lib`, and the generated
+arguments are `process.args` followed by
+`--module-path /app/app.jar:/app/mods --module com.example.orders/com.example.orders.Main`.
+A blank `module` counts as unset.
+
+- **Main class.** It comes from `mainClass` or the JAR's `Main-Class`, as on
+  the classpath. Without either, the argument is only the module name, and Java
+  starts it only if the JAR's module descriptor has the `ModuleMainClass`
+  attribute. Gradle writes that attribute when you set it on the compile task:
+
+    ```kotlin
+    tasks.compileJava { options.javaModuleMainClass = "com.example.orders.Main" }
+    ```
+
+- **Library filenames.** Java silently ignores files in a module path directory
+  unless their names end in lowercase `.jar`, so the generated descriptor
+  rejects any other name, including `.JAR`. Colons are accepted, because the
+  module path names the directory and not each file.
+- **Automatic modules.** Java derives the module name of a library without
+  `module-info.class` from its `Automatic-Module-Name` manifest attribute or
+  else from its filename. A filename such as `1-2.jar` gives no valid name, and
+  Java fails at startup; rename the file or add the attribute.
+- **Duplicate modules.** Two JARs that declare the same module, for example two
+  versions of one library under different filenames, make Java fail at startup
+  with `Two versions of module`. Exclude one of them from `runtimeClasspath`.
+
+The plugin does not read module descriptors, so it does not report the last two
+problems at build time.
 
 ### `brewletPush`
 

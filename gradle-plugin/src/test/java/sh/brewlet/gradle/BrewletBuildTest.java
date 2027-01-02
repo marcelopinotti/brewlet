@@ -220,8 +220,122 @@ class BrewletBuildTest extends TestKitProject {
 
     @Test void missingMainClassIsRejected() throws IOException {
         buildScript("brewlet.mainClass.unset()");
-        assertRejectedBeforeCli("Set brewlet.mainClass or brewlet.launch; the project JAR app.jar "
+        assertRejectedBeforeCli("Set brewlet.mainClass, brewlet.module or brewlet.launch; the project JAR app.jar "
                 + "has no Main-Class manifest attribute");
+    }
+
+    @Test void moduleUsesTheModulePathAndMainClass() throws IOException {
+        jar("gr:eet.jar");
+        buildScript("""
+                dependencies { implementation(files("libs/gr:eet.jar")) }
+                brewlet {
+                    module = "example.app"
+                    process { args.add("-Xmx64m") }
+                }
+                """);
+        runner("brewletBuild").build();
+        List<String> argv = argv();
+        assertEquals("libraries:/app/mods", option(argv, "--layer"));
+        assertEquals("application:/app", argv.get(argv.lastIndexOf("--layer") + 1));
+        try (var files = Files.list(layer(option(argv, "--layer"), "/app/mods"))) {
+            assertEquals(List.of("gr:eet.jar", "lib.jar"),
+                    files.map(path -> path.getFileName().toString()).sorted().toList());
+        }
+        assertEquals(List.of("-Xmx64m", "--module-path", "/app/app.jar:/app/mods", "--module",
+                "example.app/example.Main"), launch().process().args());
+    }
+
+    @Test void moduleMainClassFallsBackToTheJarManifest() throws IOException {
+        buildScript("""
+                brewlet {
+                    module = "example.app"
+                    mainClass.unset()
+                }
+                tasks.jar { manifest { attributes("Main-Class" to "example.FromManifest") } }
+                """);
+        runner("brewletBuild").build();
+        assertEquals(List.of("--module-path", "/app/app.jar:/app/mods", "--module",
+                "example.app/example.FromManifest"), launch().process().args());
+    }
+
+    @Test void moduleWithoutAMainClassNamesOnlyTheModule() throws IOException {
+        // A blank main class counts as absent, in the extension as well as in the manifest.
+        buildScript("""
+                brewlet {
+                    module = "example.app"
+                    mainClass = " "
+                }
+                tasks.jar { manifest { attributes("Main-Class" to " ") } }
+                """);
+        runner("brewletBuild").build();
+        assertEquals(List.of("--module-path", "/app/app.jar:/app/mods", "--module", "example.app"),
+                launch().process().args());
+    }
+
+    @Test void moduleWithoutLibrariesHasOnlyTheApplicationLayer() throws IOException {
+        buildScript("""
+                brewlet.module = "example.app"
+                configurations.implementation { dependencies.clear() }
+                """);
+        runner("brewletBuild").build();
+        assertEquals(1, argv().stream().filter("--layer"::equals).count());
+        layer(option(argv(), "--layer"), "/app");
+        assertEquals(List.of("--module-path", "/app/app.jar:/app/mods", "--module", "example.app/example.Main"),
+                launch().process().args());
+    }
+
+    @Test void suppliedLaunchWithAModuleOnlyMovesTheLibraries() throws IOException {
+        Files.createDirectories(project.resolve("libs"));
+        Files.write(project.resolve("libs/data.zip"), new byte[0]);
+        String content = "{\"schemaVersion\":1,\"process\":{\"command\":[\"java\"]}}";
+        Files.writeString(project.resolve("launch.json"), content);
+        buildScript("""
+                dependencies { runtimeOnly(files("libs/data.zip")) }
+                brewlet {
+                    module = "example.app"
+                    launch = layout.projectDirectory.file("launch.json")
+                }
+                """);
+        runner("brewletBuild").build();
+        assertEquals(project.resolve("launch.json").toString(), option(argv(), "--launch"));
+        assertEquals(content, Files.readString(project.resolve("launch.json")));
+        assertTrue(Files.exists(layer(option(argv(), "--layer"), "/app/mods").resolve("data.zip")));
+    }
+
+    @Test void blankModuleCountsAsUnset() throws IOException {
+        buildScript("brewlet.module = \" \"");
+        runner("brewletBuild").build();
+        assertEquals("libraries:/app/lib", option(argv(), "--layer"));
+        assertEquals(List.of("--class-path", "/app/app.jar:/app/lib/*", "example.Main"), launch().process().args());
+    }
+
+    @Test void onlyLowercaseJarLibrariesAreAcceptedForTheGeneratedModulePath() throws IOException {
+        Files.createDirectories(project.resolve("libs"));
+        for (String name : List.of("greet.JAR", "extra.zip")) {
+            Path library = Files.write(project.resolve("libs").resolve(name), new byte[0]);
+            buildScript("""
+                    dependencies { runtimeOnly(files("libs/%s")) }
+                    brewlet.module = "example.app"
+                    """.formatted(name));
+            assertRejectedBeforeCli("Generated launch module path requires .jar library filenames: " + library,
+                    "rename the file or set brewlet.launch");
+        }
+    }
+
+    @Test void duplicateModuleLibrariesNameTheModuleDirectory() throws IOException {
+        jar("lib.jar");
+        buildScript("""
+                dependencies { implementation(files("libs/lib.jar")) }
+                brewlet.module = "example.app"
+                """);
+        assertRejectedBeforeCli("Duplicate library filename lib.jar in /app/mods");
+    }
+
+    @Test void moduleBuildReusesTheConfigurationCache() throws IOException {
+        buildScript("brewlet.module = \"example.app\"");
+        runner("brewletBuild", "--configuration-cache").build();
+        assertTrue(runner("brewletBuild", "--configuration-cache").build().getOutput()
+                .contains("Reusing configuration cache."));
     }
 
     @Test void imageAndPlatformsAreRequired() throws IOException {

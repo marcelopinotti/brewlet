@@ -46,6 +46,10 @@ public abstract class BrewletBuild extends DefaultTask {
     @Optional
     public abstract Property<String> getMainClass();
 
+    @Input
+    @Optional
+    public abstract Property<String> getModule();
+
     @InputFile
     @Optional
     public abstract RegularFileProperty getLaunch();
@@ -91,8 +95,9 @@ public abstract class BrewletBuild extends DefaultTask {
                     .map(entry -> new ArtifactContract.Env(entry.getKey(), entry.getValue()))
                     .toList();
             JavaProducer.Prepared prepared = JavaProducer.prepare(new JavaProducer.Inputs(
-                    jar, libraries, launch, getMainClass().getOrNull(), getProcess().getCommand().get(),
-                    getProcess().getArgs().get(), getProcess().getWorkingDir().get(), env), output);
+                    jar, libraries, launch, getMainClass().getOrNull(), getModule().getOrNull(),
+                    getProcess().getCommand().get(), getProcess().getArgs().get(),
+                    getProcess().getWorkingDir().get(), env), output);
             List<String> command = JavaProducer.command(getExecutable().get(), image,
                     getStore().get().getAsFile().toPath(), platforms, prepared);
             Cli.run(getExecOperations(), getLogger(), getVerbose().get(), output.toFile(), command);
