@@ -19,8 +19,10 @@ For a walkthrough and framework-specific alternatives, see
   with `executable`.
 - An explicit image reference and platforms for `brewletBuild`.
 
-The plugin is not published yet. Use it from a matching source checkout as an
-included build in `settings.gradle.kts`:
+## Installation
+
+The plugin is not published yet. Use it from a source checkout that matches the
+CLI version, as an included build in `settings.gradle.kts`:
 
 ```kotlin
 pluginManagement {
@@ -310,6 +312,91 @@ reference's build under that tag.
 
 Only `brewletPush` contacts a registry. The plugin has no credential or TLS
 options: the task runs `brewlet push` as a child process that inherits Gradle's
-environment, so it uses the same Docker configuration and environment variables
-as the [CLI](cli-reference.md#registry-access). `brewletBuild` does not contact
-a registry.
+environment, so it uses the same Docker configuration, helpers and environment
+variables as the [CLI](cli-reference.md#registry-access). `brewletBuild` does
+not contact a registry.
+
+| Variable | Meaning |
+| --- | --- |
+| `BREWLET_REGISTRY_USERNAME` | Username for registry basic or token authentication. |
+| `BREWLET_REGISTRY_PASSWORD` | Password or access token. Set it together with the username. |
+| `DOCKER_CONFIG` | Optional directory containing Docker's `config.json`; defaults to `~/.docker`. |
+| `SSL_CERT_FILE` | PEM file of additional CA certificates trusted for the registry. Use it for a registry with a private or self-signed CA. |
+
+Credentials are not read from Gradle properties or `settings.gradle.kts`.
+Supply them from your secret store and keep them out of source control; see
+[Registry access and certificate trust](registry-trust.md#producer-access).
+
+Registries on `localhost` or a loopback address are reached over plain HTTP; all
+other registries use HTTPS. The plugin cannot pass the CLI's `--insecure` or
+`--registry-scheme` flags. To push to a plain-HTTP registry on another host, run
+only `brewletBuild` and then `brewlet push --store build/brewlet/oci` with those
+flags yourself.
+
+## Continuous integration
+
+Install the CLI that matches the plugin version, check out the matching Brewlet
+source for the included build, and provide registry credentials only to the step
+that publishes:
+
+```sh
+./gradlew --no-daemon --console=plain brewletBuild
+```
+
+```sh
+export BREWLET_REGISTRY_USERNAME=ci-bot
+export BREWLET_REGISTRY_PASSWORD="$REGISTRY_TOKEN"
+./gradlew --no-daemon --console=plain brewletPush
+```
+
+Both steps must share the project's `build` directory, because `brewletPush`
+uploads the layout that `brewletBuild` wrote and never rebuilds it. Running
+`brewletPush` again is safe: it uploads the same bytes and the digest does not
+change. Equal application and library JARs, including their modification times,
+platforms and launch settings give the same digest when built with the same CLI
+version. Rebuilding a JAR, for example after `clean`, changes its modification
+time and therefore the digest.
+
+## Automation and coding agents
+
+The tasks never prompt, so scripts and coding agents can run them unattended:
+
+- Any failure makes Gradle exit with a nonzero status. Contract violations
+  include the CLI's reason code, such as `InvalidPlatform: ...` or
+  `InvalidLaunchConfig: ...`, and the message names the setting or file to fix.
+- `brewletBuild` only writes under the project's `build` directory (or `store`),
+  so it is the safe task for checking a change. `brewletPush` publishes to a
+  registry; run it only when publication is intended.
+- `brewlet inspect IMAGE --store build/brewlet/oci -o json` reports the digest,
+  platforms, launch descriptor and layers as JSON.
+- Set `image` and `platforms` explicitly; the plugin never guesses them. It also
+  never detects the main class from source, a Java module or a runtime ID.
+
+## Limits
+
+- Only JAR projects are supported. Package Spring Boot and Quarkus applications
+  and WAR or EAR archives with the [generic CLI](java.md).
+- Android and Kotlin Multiplatform projects are not supported.
+- Java modules must be named with `module`; they are never detected.
+- There are no credential, TLS or `--insecure` options.
+- The plugin does not select a runtime image, generate Kubernetes manifests or
+  deploy workloads.
+
+## Local development
+
+Work on the plugin itself from `gradle-plugin/` in a Brewlet checkout:
+
+```sh
+./gradlew test validatePlugins
+```
+
+An included build picks up source changes the next time the consuming project
+runs. To check the plugin with the real CLI, the shared conformance fixtures and
+a local registry, build the CLI and run the producer checks from the root of the
+checkout. They need Docker and Maven:
+
+```sh
+make build
+python3 acceptance/producer_check.py fixtures
+python3 acceptance/producer_check.py registry
+```
