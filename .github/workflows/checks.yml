@@ -167,8 +167,11 @@ jobs:
           python-version: "3.12"
       - name: Build producer
         run: make build
+      # Both producer checks run gradlew, which executes the committed wrapper JAR.
+      - name: Validate the Gradle wrapper
+        uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
       # Java/Node.js/.NET/PHP generic fixtures run in the weekly language example workflow.
-      - name: Python fixture and Maven producer
+      - name: Python fixture and Maven and Gradle producers
         env:
           PYTHONDONTWRITEBYTECODE: "1"
         run: python3 acceptance/run_check.py fixtures

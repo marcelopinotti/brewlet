@@ -37,6 +37,72 @@ plugins {
 }
 ```
 
+## End-to-end example
+
+This example builds the CLI from a source checkout, packages a small
+application and publishes it to a local registry. It needs Docker in addition
+to the [development prerequisites](https://github.com/microsoft/brewlet/blob/main/CONTRIBUTING.md#prerequisites).
+Run every block in the same shell, starting at the root of the checkout.
+
+Build the CLI and start a registry that is reachable only from this host:
+
+```sh
+make build
+BREWLET="$PWD"
+docker run --detach --rm --name brewlet-example-registry \
+  --publish 127.0.0.1::5000 registry:2
+REGISTRY="$(docker port brewlet-example-registry 5000/tcp)"
+```
+
+Create the project:
+
+```sh
+cd "$(mktemp -d)"
+mkdir -p src/main/java/com/example
+cat > src/main/java/com/example/Main.java <<'EOF'
+package com.example;
+
+public final class Main {
+    public static void main(String[] args) {
+        System.out.println("Hello from Brewlet");
+    }
+}
+EOF
+cat > settings.gradle.kts <<EOF
+pluginManagement { includeBuild("$BREWLET/gradle-plugin") }
+rootProject.name = "hello"
+EOF
+cat > build.gradle.kts <<EOF
+plugins {
+    java
+    id("sh.brewlet")
+}
+
+brewlet {
+    executable = "$BREWLET/bin/brewlet"
+    image = "$REGISTRY/apps/hello:v1"
+    platforms = listOf("linux/amd64", "linux/arm64")
+    mainClass = "com.example.Main"
+}
+EOF
+```
+
+Build and publish it, then inspect the published artifact. The digest that
+`brewlet inspect` reports is the one `brewletBuild` printed. An existing
+project runs its own `./gradlew` instead of the checkout's wrapper:
+
+```sh
+"$BREWLET/gradle-plugin/gradlew" -p . brewletBuild brewletPush
+"$BREWLET/bin/brewlet" inspect "$REGISTRY/apps/hello:v1"
+```
+
+The CLI uses plain HTTP only because the registry is on a loopback address.
+Stop the registry when you are done:
+
+```sh
+docker stop brewlet-example-registry
+```
+
 ## Tasks
 
 | Task | Purpose |

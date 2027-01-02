@@ -14,7 +14,11 @@ dependencies {
 
 tasks.withType<JavaCompile>().configureEach { options.release = 17 }
 
-tasks.test { useJUnitPlatform() }
+tasks.test {
+    useJUnitPlatform()
+    // ConformanceTest reads the shared suite from outside this project.
+    inputs.file("../conformance/artifact-v1.json").withPathSensitivity(PathSensitivity.NONE)
+}
 
 gradlePlugin {
     plugins {

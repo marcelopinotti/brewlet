@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 import java.util.jar.JarOutputStream;
@@ -99,6 +100,21 @@ class BrewletBuildTest extends TestKitProject {
         assertEquals("rw-r--r--", mode(libraries.resolve("private.jar")));
         assertEquals("rw-r--r--", mode(application.resolve("app.jar")));
         assertEquals("rw-------", mode(library), "inputs must not be modified");
+    }
+
+    @Test void stagedJarsKeepTheirModificationTimes() throws IOException {
+        // An AppCDS archive is rejected when a JAR's modification time differs from the one it recorded.
+        Path library = jar("extra.jar");
+        FileTime modified = FileTime.fromMillis(1_000_000_000_000L);
+        Files.setLastModifiedTime(library, modified);
+        buildScript("dependencies { implementation(files(\"libs/extra.jar\")) }");
+        runner("brewletBuild").build();
+        Path libraries = layer(option(argv(), "--layer"), "/app/lib");
+        Path application = layer(argv().get(argv().lastIndexOf("--layer") + 1), "/app");
+        assertEquals(modified, Files.getLastModifiedTime(libraries.resolve("extra.jar")));
+        // Java 21 and earlier copy the time with microsecond precision.
+        assertEquals(Files.getLastModifiedTime(project.resolve("build/libs/app.jar")).toMillis(),
+                Files.getLastModifiedTime(application.resolve("app.jar")).toMillis());
     }
 
     private static String mode(Path path) throws IOException {

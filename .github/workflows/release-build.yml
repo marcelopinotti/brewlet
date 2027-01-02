@@ -52,6 +52,9 @@ jobs:
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
         with:
           version: v0.32.1
+      # make test and the candidate build run gradlew, which executes the committed wrapper JAR.
+      - name: Validate the Gradle wrapper
+        uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
       - name: Ordinary correctness and current legal checks, not promotion
         env:
           PYTHONDONTWRITEBYTECODE: "1"

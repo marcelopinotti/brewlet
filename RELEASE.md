@@ -148,7 +148,7 @@ are not success.
 | Required coverage | What runs |
 | --- | --- |
 | Unit and contract checks | Go race tests, Maven verification, offline Python tests and ledger structure checks; Linux cross-builds and redistribution checks |
-| Producer and registry integration | Python fixture and Maven producer checks, plus OCI registry publication and verification, on native Linux amd64 and arm64 |
+| Producer and registry integration | Python fixture and Maven and Gradle producer checks, plus OCI registry publication and verification, on native Linux amd64 and arm64 |
 | Native Linux contracts | Overlay/kernel contract checks and `go vet` on both native architectures |
 | Kubernetes integration | Real kind-cluster Python E2E on native amd64 and arm64, including admission, execution, rotation, protected identity and cleanup |
 | Security analysis | CodeQL for Actions, C#, Go, Java/Kotlin, JavaScript/TypeScript and Python |
