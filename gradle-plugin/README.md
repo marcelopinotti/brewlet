@@ -61,6 +61,18 @@ build Java beyond Gradle's own `jar` task, install a runtime, generate workload
 manifests, access Kubernetes or apply deployments. See the
 [Gradle plugin reference](../docs/gradle-plugin.md) for every option.
 
+## Packaging
+
+The `version` in `build.gradle.kts` must match `release.json`; release
+validation rejects any difference. The release candidate contains the plugin,
+sources and Javadoc JARs, the POM, the Gradle module metadata and the marker POM
+that `plugins { id("sh.brewlet") version "..." }` resolves. To inspect them
+locally, publish to a throwaway repository:
+
+```sh
+./gradlew publishToMavenLocal -Dmaven.repo.local=/tmp/brewlet-gradle-plugin
+```
+
 ## Validation
 
 Build and test with `./gradlew test validatePlugins` in this directory.

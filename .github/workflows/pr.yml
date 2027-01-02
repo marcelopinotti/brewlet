@@ -96,7 +96,7 @@ jobs:
                 conformance/*) runtime; gradle=true ;;
                 examples/*) runtime; python=true ;;
                 maven-plugin/*) maven=true legal=true producer=true ;;
-                gradle-plugin/*) gradle=true producer=true ;;
+                gradle-plugin/*) gradle=true legal=true producer=true ;;
                 integration-tests/fixtures/python/*) producer=true e2e=true ;;
                 # The Maven and Gradle producer checks package the Java fixture.
                 integration-tests/fixtures/java/*) producer=true ;;
@@ -117,7 +117,7 @@ jobs:
               esac
             done < "$FILES"
           fi
-          # make legal-check inspects the packaged Maven plugin JAR.
+          # make legal-check inspects the packaged Maven plugin JAR, and packages the Gradle one itself.
           if test "$legal" = true; then maven=true; fi
           if test "$everything" = true; then
             go=true maven=true gradle=true python=true legal=true producer=true overlay=true e2e=true website=true

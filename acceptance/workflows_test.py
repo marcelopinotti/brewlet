@@ -184,9 +184,9 @@ class WorkflowTests(unittest.TestCase):
         expect(["go.sum", "docs/index.md"], runtime | {"website"}, ["go"])
         expect(["conformance/artifact-v1.json"], runtime | {"gradle"})
         expect(["maven-plugin/src/main/java/A.java"], {"maven", "legal", "producer"}, ["java-kotlin"])
-        expect(["gradle-plugin/src/main/java/A.java"], {"gradle", "producer"}, ["java-kotlin"])
-        expect(["gradle-plugin/build.gradle.kts"], {"gradle", "producer"}, ["java-kotlin"])
-        expect(["gradle-plugin/gradle/wrapper/gradle-wrapper.properties"], {"gradle", "producer"})
+        expect(["gradle-plugin/src/main/java/A.java"], {"gradle", "producer", "legal", "maven"}, ["java-kotlin"])
+        expect(["gradle-plugin/build.gradle.kts"], {"gradle", "producer", "legal", "maven"}, ["java-kotlin"])
+        expect(["gradle-plugin/gradle/wrapper/gradle-wrapper.properties"], {"gradle", "producer", "legal", "maven"})
         expect(["docs/gradle-plugin.md"], {"website"})
         expect(["integration-tests/fixtures/python/app/main.py"], {"producer", "e2e"}, ["python"])
         expect(["integration-tests/fixtures/check.py"], {"producer", "e2e"}, ["python"])
@@ -236,7 +236,9 @@ class WorkflowTests(unittest.TestCase):
         checks = (ROOT / ".github/workflows/checks.yml").read_text()
         contracts = checks.split("\n  contracts:", 1)[1].split("\n  producer-integration:", 1)[0]
         validation = contracts.split("Validate the Gradle wrapper", 1)[1].split("      - name:", 1)[0]
-        self.assertIn("if: inputs.gradle", validation)
+        # make legal-check also runs gradlew, to package the JAR it inspects.
+        self.assertIn("if: inputs.gradle || inputs.legal", validation)
+        self.assertLess(contracts.index("Validate the Gradle wrapper"), contracts.index("make legal-check"))
         self.assertRegex(validation, r"uses: gradle/actions/wrapper-validation@[0-9a-f]{40}\n")
         self.assertLess(contracts.index("Validate the Gradle wrapper"), contracts.index("run_check.py gradle"))
 

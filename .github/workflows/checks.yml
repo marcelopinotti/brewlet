@@ -26,7 +26,7 @@ on:
         type: boolean
         default: true
       legal:
-        description: Redistribution notices and packaging (also runs Maven, which packages the checked JAR)
+        description: Redistribution notices and packaging (also runs Maven, which packages one of the checked JARs)
         type: boolean
         default: true
       producer:
@@ -95,7 +95,7 @@ jobs:
         run: python3 acceptance/run_check.py maven
       # Executing gradlew runs the committed wrapper JAR, so verify it against Gradle's published checksums first.
       - name: Validate the Gradle wrapper
-        if: inputs.gradle
+        if: inputs.gradle || inputs.legal
         uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
       - name: Execute Gradle plugin contracts once and retain a public receipt
         if: inputs.gradle
